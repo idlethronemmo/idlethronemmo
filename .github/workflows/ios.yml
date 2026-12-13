@@ -1,0 +1,75 @@
+# Builds the iPhone app on a GitHub Mac and uploads it to App Store Connect (TestFlight). There is no Mac in the team.
+# Runs on a push to the `ios-build` branch, or by hand. The branch only needs mobile/ and this file: scripts/deploy/push-ios.sh.
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   App Store Connect API key with the Admin role (file content for ASC_KEY_P8)
+#   APPLE_TEAM_ID                           Membership details > Team ID
+name: iOS app
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-build]
+concurrency:
+  group: ios
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      HAS_KEY: ${{ secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: xcodebuild -version
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci && npx cap sync ios
+      - name: Google sign-in URL scheme
+        working-directory: mobile/ios/App
+        run: |
+          id=$(/usr/libexec/PlistBuddy -c 'Print :REVERSED_CLIENT_ID' App/GoogleService-Info.plist)
+          echo "GOOGLE_REVERSED_CLIENT_ID=$id" >> "$GITHUB_ENV"
+      - name: Simulator build and first screen
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath sim CODE_SIGNING_ALLOWED=NO GOOGLE_REVERSED_CLIENT_ID="$GOOGLE_REVERSED_CLIENT_ID" build | tail -40
+          test "${PIPESTATUS[0]}" = 0
+          dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'Pro Max' in x['name']][-1])")
+          xcrun simctl boot "$dev" && xcrun simctl bootstatus "$dev"
+          xcrun simctl install "$dev" sim/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$dev" com.idlethrone.app
+          sleep 45 && xcrun simctl io "$dev" screenshot "$GITHUB_WORKSPACE/first-screen.png"
+          xcrun simctl spawn "$dev" launchctl list | grep com.idlethrone.app || { echo "the app closed itself"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: first-screen, path: first-screen.png, if-no-files-found: ignore }
+      - name: Archive and upload to App Store Connect
+        if: env.HAS_KEY == 'true'
+        working-directory: mobile/ios/App
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey.p8"; printf '%s\n' "$ASC_KEY_P8" > "$key"; trap 'rm -f "$key"' EXIT
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath app.xcarchive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            GOOGLE_REVERSED_CLIENT_ID="$GOOGLE_REVERSED_CLIENT_ID" "${auth[@]}" archive | tail -40
+          test "${PIPESTATUS[0]}" = 0
+          cat > export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath app.xcarchive -exportOptionsPlist export.plist "${auth[@]}"

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Idle Throne</title>
+<style>
+  body{margin:0;min-height:100vh;background:#090f16;color:#cbd5e1;font:16px/1.5 -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}
+  main{max-width:300px;padding:24px}h1{margin:0 0 10px;color:#f5c451;font-size:22px}p{margin:0 0 24px}
+  button{width:100%;height:48px;border:0;border-radius:10px;background:#f59e0b;color:#000;font:700 16px -apple-system,system-ui,sans-serif}button:disabled{opacity:.6}
+</style></head>
+<body><main><h1 id="h"></h1><p id="p"></p><button id="b"></button></main>
+<script>
+  // Shown by the app when the server cannot be reached (capacitor.config.json, server.errorPath).
+  var T = {
+    en: ["No connection", "Your hero keeps working while you are away. Connect to the internet to return.", "Try again"],
+    tr: ["Bağlantı yok", "Sen yokken kahramanın çalışmaya devam ediyor. Dönmek için internete bağlan.", "Tekrar dene"],
+    es: ["Sin conexión", "Tu héroe sigue trabajando mientras no estás. Conéctate a internet para volver.", "Reintentar"],
+    fr: ["Pas de connexion", "Votre héros continue en votre absence. Connectez-vous à internet pour revenir.", "Réessayer"],
+    ru: ["Нет соединения", "Герой продолжает работать без вас. Подключитесь к интернету, чтобы вернуться.", "Повторить"],
+    zh: ["无法连接", "你离开时英雄仍在工作。请连接网络后返回。", "重试"],
+    hi: ["कनेक्शन नहीं है", "आपके न होने पर भी आपका नायक काम करता रहता है। लौटने के लिए इंटरनेट से जुड़ें।", "फिर कोशिश करें"],
+    ar: ["لا يوجد اتصال", "بطلك يواصل العمل في غيابك. اتصل بالإنترنت للعودة.", "إعادة المحاولة"]
+  };
+  var lang = (navigator.language || "en").slice(0, 2), t = T[lang] || T.en, b = document.getElementById("b");
+  if (lang === "ar") document.documentElement.dir = "rtl";
+  document.getElementById("h").textContent = t[0]; document.getElementById("p").textContent = t[1]; b.textContent = t[2];
+  function go() { b.disabled = true; location.replace("https://idlethrone.com/"); }
+  b.onclick = go; window.addEventListener("online", go);
+</script></body></html>

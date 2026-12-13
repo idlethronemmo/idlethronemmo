@@ -1,0 +1,42 @@
+{
+  "appId": "com.idlethrone.game",
+  "appName": "Idle Throne",
+  "webDir": "www",
+  "server": {
+    "url": "https://idlethrone.com",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "includePlugins": [
+      "@capacitor/push-notifications"
+    ]
+  },
+  "ios": {
+    "appendUserAgent": "IdleThroneIOS/1.0",
+    "backgroundColor": "#090f16",
+    "contentInset": "never",
+    "includePlugins": [
+      "@capacitor/push-notifications",
+      "@capacitor/haptics",
+      "@capacitor-firebase/authentication"
+    ]
+  },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": [
+        "apple.com",
+        "google.com"
+      ]
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
+}
