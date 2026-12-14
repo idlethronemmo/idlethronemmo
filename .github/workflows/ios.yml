@@ -38,15 +38,18 @@ jobs:
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator \
             -derivedDataPath sim CODE_SIGNING_ALLOWED=NO GOOGLE_REVERSED_CLIENT_ID="$GOOGLE_REVERSED_CLIENT_ID" build | tail -40
           test "${PIPESTATUS[0]}" = 0
-          dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'Pro Max' in x['name']][-1])")
-          xcrun simctl boot "$dev" && xcrun simctl bootstatus "$dev"
-          xcrun simctl install "$dev" sim/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$dev" com.idlethrone.app
-          sleep 45 && xcrun simctl io "$dev" screenshot "$GITHUB_WORKSPACE/first-screen.png"
-          xcrun simctl spawn "$dev" launchctl list | grep com.idlethrone.app || { echo "the app closed itself"; exit 1; }
+          for kind in "iPhone:Pro Max" "iPad:iPad Pro 13"; do
+            dev=$(xcrun simctl list devices available -j | KIND="${kind#*:}" python3 -c "import json,os,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if os.environ['KIND'] in x['name']][-1])")
+            xcrun simctl boot "$dev" && xcrun simctl bootstatus "$dev"
+            xcrun simctl install "$dev" sim/Build/Products/Debug-iphonesimulator/App.app
+            xcrun simctl launch "$dev" com.idlethrone.app
+            sleep 45 && xcrun simctl io "$dev" screenshot "$GITHUB_WORKSPACE/first-screen-${kind%%:*}.png"
+            xcrun simctl spawn "$dev" launchctl list | grep com.idlethrone.app || { echo "the app closed itself"; exit 1; }
+            xcrun simctl shutdown "$dev"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: first-screen, path: first-screen.png, if-no-files-found: ignore }
+        with: { name: first-screen, path: first-screen-*.png, if-no-files-found: ignore }
       - name: Archive and upload to App Store Connect
         if: env.HAS_KEY == 'true'
         working-directory: mobile/ios/App
